@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather App with Fetch API</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #eef6ff;
+      color: #1c2a39;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .weather-card {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 16px 40px rgba(15, 40, 70, 0.12);
+      padding: 28px;
+      max-width: 420px;
+      width: 100%;
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: 24px;
+      color: #0f3f78;
+    }
+
+    .controls {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    input,
+    button {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid #cbd7e3;
+      border-radius: 10px;
+      font-size: 16px;
+    }
+
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #7aa4f7;
+      cursor: not-allowed;
+    }
+
+    .result {
+      margin-top: 18px;
+      line-height: 1.6;
+    }
+
+    .error {
+      color: #b91c1c;
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <main class="weather-card">
+    <h1>Weather App</h1>
+    <div class="controls">
+      <input id="cityInput" type="text" placeholder="Enter city name, e.g. London" />
+      <button id="fetchButton">Get Weather</button>
+    </div>
+
+    <div id="result" class="result"></div>
+    <div id="error" class="error"></div>
+  </main>
+
+  <script>
+    const cityInput = document.getElementById('cityInput');
+    const fetchButton = document.getElementById('fetchButton');
+    const resultDiv = document.getElementById('result');
+    const errorDiv = document.getElementById('error');
+
+    const geocodeUrl = 'https://geocoding-api.open-meteo.com/v1/search';
+    const weatherUrl = 'https://api.open-meteo.com/v1/forecast';
+
+    fetchButton.addEventListener('click', async () => {
+      const city = cityInput.value.trim();
+      if (!city) {
+        showError('Please enter a city name.');
+        return;
+      }
+
+      disableControls(true);
+      showError('');
+      showResult('Loading weather data...');
+
+      try {
+        const coords = await fetchCoordinates(city);
+        const weather = await fetchWeather(coords.latitude, coords.longitude);
+        displayWeather(coords.name, coords.country, weather);
+      } catch (error) {
+        showResult('');
+        showError(error.message || 'Unable to fetch weather data.');
+      } finally {
+        disableControls(false);
+      }
+    });
+
+    async function fetchCoordinates(city) {
+      const url = `${geocodeUrl}?name=${encodeURIComponent(city)}&count=1`;
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        throw new Error('Geocoding service failed.');
+      }
+
+      const data = await response.json();
+      if (!data.results || data.results.length === 0) {
+        throw new Error('No matching city found.');
+      }
+
+      const [match] = data.results;
+      return {
+        name: match.name,
+        country: match.country,
+        latitude: match.latitude,
+        longitude: match.longitude,
+      };
+    }
+
+    async function fetchWeather(latitude, longitude) {
+      const url = `${weatherUrl}?latitude=${latitude}&longitude=${longitude}&current_weather=true&timezone=auto`;
+      const response = await fetch(url);
+
+      if (!response.ok) {
+        throw new Error('Weather API request failed.');
+      }
+
+      return await response.json();
+    }
+
+    function displayWeather(city, country, data) {
+      if (!data.current_weather) {
+        throw new Error('Weather data is not available.');
+      }
+
+      const weather = data.current_weather;
+      showResult(`Weather in ${city}, ${country}:\n` +
+        `Temperature: ${weather.temperature}°C\n` +
+        `Wind speed: ${weather.windspeed} km/h\n` +
+        `Wind direction: ${weather.winddirection}°\n` +
+        `Weather code: ${weather.weathercode}`);
+    }
+
+    function showResult(message) {
+      resultDiv.textContent = message;
+    }
+
+    function showError(message) {
+      errorDiv.textContent = message;
+    }
+
+    function disableControls(disabled) {
+      cityInput.disabled = disabled;
+      fetchButton.disabled = disabled;
+    }
+  </script>
+</body>
+</html>
